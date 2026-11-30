@@ -1,0 +1,49 @@
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+    include-binding-errors: always
+
+spring:
+  application:
+    name: fraudshield-backend
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          batch_size: 50
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+# FraudShield Application Properties
+fraudshield:
+  jwt:
+    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 24 hours
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000} # 7 days
+  engine:
+    config-version: "v1.2.0"
+    velocity-window-seconds: ${FRAUD_VELOCITY_WINDOW_SECONDS:60}
+    velocity-max-threshold: ${FRAUD_VELOCITY_MAX_COUNT:5}
+    travel-speed-threshold-kmh: ${FRAUD_TRAVEL_SPEED_THRESHOLD_KMH:850.0}
+    spending-z-score-threshold: ${FRAUD_SPENDING_Z_SCORE_THRESHOLD:3.0}
+    card-testing-window-seconds: ${FRAUD_CARD_TESTING_WINDOW_SECONDS:120}
+    card-testing-max-failures: ${FRAUD_CARD_TESTING_MAX_FAILURES:3}
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
