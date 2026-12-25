@@ -2,7 +2,7 @@
 
 A full-stack financial fraud monitoring platform built with Java 21, Spring Boot 3.3.5, custom Data Structures & Algorithms, Apache Kafka, Redis, PostgreSQL 16, and a React/TypeScript/Cytoscape.js analyst console.
 
-**Links:** [Live Frontend](https://fraudshield-topaz.vercel.app/login) · [Source Code](https://github.com/hemu1196/FraudShield) · [Architecture Docs](docs/architecture.md) · [Algorithms Spec](docs/algorithms.md) · [API Reference](docs/api-documentation.md)
+**Links:** [Live Frontend (demo fallbacks)](https://fraudshield-topaz.vercel.app/) · [Source Code](https://github.com/hemu1196/FraudShield) · [Architecture Docs](docs/architecture.md) · [Algorithms Spec](docs/algorithms.md) · [API Reference](docs/api-documentation.md)
 
 ---
 
@@ -15,14 +15,14 @@ FraudShield replaces opaque rule wrappers with deterministic, explainable fraud 
 **Implemented**
 - **12+ custom DSA fraud evaluators** in `backend/src/main/java/com/fraudshield/engine/`.
 - **Exponential correlation dampening** ($\delta = 0.65$) to combine signals without naive additive overflow past 100.
-- **Kafka account-keyed event ingestion** (`transactions-incoming`) and consumer pipeline.
-- **Multi-tier caching** with Redis 7 and automatic fallback to a thread-safe `ConcurrentHashMap`.
+- **In-process evaluation pipeline** wired to REST ingestion controllers. *Note:* `KafkaProducerService.java` is currently an unused broker-integration scaffold (no active `@KafkaListener` consumer exists yet).
+- **Multi-tier caching** (`CacheService.java`) using Redis 7 with an automatic TTL-expiring `ConcurrentHashMap` local fallback and warning logs on Redis errors.
 - **Analyst console** (React 18, TypeScript, Recharts, Cytoscape.js) featuring executive overview, live transaction stream, alert triage queue, investigation dossiers, network graph explorer, interactive algorithm lab, transaction simulator, rule configuration, and audit logs.
 - **Docker Compose stack** and **local `dev` profile** (H2 PostgreSQL compatibility mode + in-memory fallbacks).
 - **JWT authentication** (`jjwt 0.12.6`) with role-based demo accounts.
 
 **Planned**
-- GitHub Actions workflow to execute Maven unit tests and frontend builds automatically on pull requests.
+- Wire `KafkaProducerService` into the ingestion pipeline alongside a `@KafkaListener` consumer using `processed_events` for idempotency.
 - Persistent WebSocket/SSE horizontal fan-out across multiple backend replicas.
 - Automated OpenAPI contract verification tests against the React client.
 
@@ -32,8 +32,8 @@ FraudShield replaces opaque rule wrappers with deterministic, explainable fraud 
 |---|---|---|
 | Core Engine | Java 21 LTS | Custom DSA fraud detectors and risk aggregation |
 | Backend API | Spring Boot 3.3.5, Spring Security, Spring Data JPA, Actuator, Springdoc OpenAPI 2.6 | REST API, JWT auth, Swagger UI, health checks |
-| Streaming | Apache Kafka | Account-keyed transaction event processing |
-| Caching | Redis 7, `ConcurrentHashMap` | Multi-tier L2/L1 caching with local fallback |
+| Streaming *(Scaffolded)* | Apache Kafka (`KafkaProducerService.java`) | Broker producer scaffold; not yet wired into active pipeline |
+| Caching | Redis 7, TTL-expiring `ConcurrentHashMap` | Multi-tier L2/L1 caching with local fallback |
 | Database | PostgreSQL 16, Flyway, H2 (`dev` profile) | Relational persistence and schema migrations |
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, Recharts, Cytoscape.js | Analyst dashboard, charts, transfer graphs, SSE alerts |
 | Infrastructure | Docker, Docker Compose, Nginx | Containerized local stack |
@@ -47,15 +47,14 @@ flowchart TD
         API --> PreFilter["Validation & Rate Limiting"]
     end
 
-    subgraph Streaming["2. Event Streaming"]
-        PreFilter --> Kafka["Kafka: transactions-incoming (key: accountId)"]
-        Kafka --> Consumer["Consumer Group: fraud-detection-workers"]
-    end
-
-    subgraph Engine["3. Java DSA Detection Engine"]
-        Consumer --> Pipeline["Rule Evaluation Pipeline"]
+    subgraph Engine["2. Java DSA Detection Engine (In-Process)"]
+        PreFilter --> Pipeline["Rule Evaluation Pipeline"]
         Pipeline --> Algos["12+ Evaluators (Sliding Window, Welford, Haversine, DFS, DSU, Heaps)"]
         Algos --> Agg["Risk Aggregator (delta = 0.65)"]
+    end
+
+    subgraph Broker["Optional Future Broker Scaffold"]
+        Kafka["KafkaProducerService (unwired)"]
     end
 
     subgraph Storage["4. Persistence & Caching"]
@@ -150,10 +149,10 @@ cd backend
 
 ## Benchmarks & Limitations
 
-- The repository's existing benchmark notes record `EngineBenchmarkRunnerTest` processing **100,000 synthetic transactions in 0.551 s** (avg 5.51 µs/txn; p50 3.25 µs, p95 7.50 µs, p99 14.20 µs) in-memory on the original development machine. Treat these as local synthetic engine benchmarks, not end-to-end HTTP/Kafka throughput.
+- The repository's existing benchmark notes record `EngineBenchmarkRunnerTest` processing **100,000 synthetic transactions in 0.551 s** (avg 5.51 µs/txn; p50 3.25 µs, p95 7.50 µs, p99 14.20 µs) in-memory on the original development machine (hardware/JVM flags unspecified). Treat these as historical synthetic engine runs, not end-to-end HTTP/Kafka throughput.
 - `.env.example` ships with placeholder credentials and a sample `JWT_SECRET` for local testing; **replace all secrets before any non-local deployment**.
-- No GitHub Actions CI workflow is configured yet.
-- The Vercel live frontend (`fraudshield-topaz.vercel.app/login`) includes demo fallbacks when no live backend API is attached.
+- `KafkaProducerService.java` is scaffolded only; no `@KafkaListener` consumer runs in the active backend yet.
+- The Vercel live frontend (`fraudshield-topaz.vercel.app/`) uses demo fallbacks when no live backend API is attached.
 
 ## Documentation Index
 
